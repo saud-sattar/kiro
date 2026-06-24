@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AutoSpec — AI agent that writes its own spec, builds, and tests</title>
+<style>
+  :root { --bg:#0b0f17; --card:#131a26; --line:#243044; --ink:#e6edf6; --dim:#9fb0c6; --acc:#4cc4ff; --ok:#37d39b; --warn:#ffcc66; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.55 ui-sans-serif,system-ui,Segoe UI,Roboto,Arial; background:var(--bg); color:var(--ink); }
+  .wrap { max-width:980px; margin:0 auto; padding:40px 24px 80px; }
+  h1 { font-size:34px; margin:0 0 6px; letter-spacing:-0.5px; }
+  h2 { font-size:20px; margin:40px 0 12px; color:var(--acc); }
+  .tag { color:var(--dim); font-size:18px; margin:0 0 8px; }
+  .pill { display:inline-block; font-size:12px; color:var(--dim); border:1px solid var(--line); border-radius:999px; padding:3px 10px; margin-right:6px; }
+  .cards { display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:8px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .card h3 { margin:0 0 4px; font-size:17px; }
+  .card .sub { color:var(--dim); font-size:13px; margin-bottom:12px; }
+  .stat { display:flex; justify-content:space-between; padding:5px 0; border-bottom:1px dashed var(--line); font-size:14px; }
+  .stat:last-child { border-bottom:0; }
+  .ok { color:var(--ok); font-weight:600; }
+  .badge { background:var(--ok); color:#06281d; font-weight:700; font-size:12px; padding:2px 8px; border-radius:6px; }
+  .flow { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; }
+  pre.code { background:#0a0e15; border:1px solid var(--line); border-radius:12px; padding:16px; overflow:auto; color:#cfe6ff; font-size:13.5px; }
+  code { font-family:ui-monospace,Consolas,monospace; }
+  ul.steps { padding-left:18px; }
+  ul.steps li { margin:4px 0; }
+  .muted { color:var(--dim); font-size:13px; }
+  a { color:var(--acc); }
+  .ears { background:var(--card); border:1px solid var(--line); border-left:3px solid var(--acc); border-radius:10px; padding:14px 16px; font-size:14px; color:#d7e3f2; }
+  .ears b { color:var(--acc); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>AutoSpec 🛠️🤖</h1>
+  <p class="tag">An AI agent that writes its own spec, builds the code, and proves it with passing tests — from one plain-English brief.</p>
+  <div>
+    <span class="pill">AWS × Kiro Hackathon · Challenge 8</span>
+    <span class="pill">Claude Agent SDK</span>
+    <span class="pill">no human intervention mid-run</span>
+  </div>
+
+  <h2>How it works — agent handoff</h2>
+  <div class="flow">
+    <pre class="mermaid">
+flowchart LR
+    IN["brief.json<br/>brief · hints · stack · coverage%"] --> SPEC
+    SPEC["Spec Agent<br/>opus · EARS spec"] -->|spec.json| BUILD
+    BUILD["Build Agent<br/>opus · writes code"] -->|app/| TEST
+    TEST["Test Agent<br/>sonnet · runs tests + coverage"] --> GATE{"0 fails AND<br/>coverage ≥ bar?"}
+    GATE -->|no — self-repair| BUILD
+    GATE -->|yes| REVIEW["Review Agent<br/>opus · alignment audit"]
+    REVIEW --> OUT["spec + code + tests + reports"]
+    </pre>
+  </div>
+
+  <h2>Verified demo runs</h2>
+  <div class="cards">
+    <div class="card">
+      <h3>URL shortener <span class="badge">PASSED</span></h3>
+      <div class="sub">stack: node · generated &amp; tested autonomously</div>
+      <div class="stat"><span>Tests</span><span class="ok">59 / 59 passed</span></div>
+      <div class="stat"><span>Coverage</span><span class="ok">100% (bar 80%)</span></div>
+      <div class="stat"><span>Spec-to-code alignment</span><span class="ok">11 / 11 met</span></div>
+      <div class="stat"><span>Self-repairs needed</span><span>0</span></div>
+    </div>
+    <div class="card">
+      <h3>Expense splitter <span class="badge">PASSED</span></h3>
+      <div class="sub">stack: python · generated &amp; tested autonomously</div>
+      <div class="stat"><span>Tests</span><span class="ok">82 / 82 passed</span></div>
+      <div class="stat"><span>Coverage</span><span class="ok">100% (bar 80%)</span></div>
+      <div class="stat"><span>Spec-to-code alignment</span><span class="ok">13 / 14 met</span></div>
+      <div class="stat"><span>Self-repairs needed</span><span>0</span></div>
+    </div>
+  </div>
+  <p class="muted">Both runs were re-verified independently (<code>node --test</code> / <code>pytest</code>) outside the pipeline.</p>
+
+  <h2>What the Spec Agent produces (EARS, Kiro-format)</h2>
+  <div class="ears">
+    1. <i>(1.1, event)</i> <b>WHEN</b> a user submits a valid http or https URL <b>THE SYSTEM SHALL</b> return a short code for that URL.<br/>
+    2. <i>(3.1, unwanted)</i> <b>IF</b> a submitted value is not a syntactically valid http(s) URL <b>THEN THE SYSTEM SHALL</b> reject it with a clear validation error.<br/>
+    3. <i>(5.1, unwanted)</i> <b>IF</b> a user resolves a short code that was never created <b>THEN THE SYSTEM SHALL</b> return a not-found result rather than a URL.
+  </div>
+
+  <h2>Run it yourself</h2>
+  <pre class="code"><code>cd C:\Users\kevin\Documents\autospec
+npm run autospec -- briefs/url-shortener.json        # Node demo
+npm run autospec -- briefs/expense-splitter-py.json  # Python demo</code></pre>
+  <ul class="steps">
+    <li>Generated spec: <code>samples/&lt;run&gt;/spec/.kiro/specs/&lt;feature&gt;/requirements.md</code></li>
+    <li>Generated app + tests: <code>samples/&lt;run&gt;/app/</code></li>
+    <li>Reports: <code>samples/&lt;run&gt;/reports/</code></li>
+  </ul>
+
+  <p class="muted">This is a static showcase page. Want it to actually <b>run from the browser</b> (paste a brief → watch it build live)? That's a small web-app upgrade — see the chat.</p>
+
+</div>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'dark' });
+</script>
+</body>
+</html>

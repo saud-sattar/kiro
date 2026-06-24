@@ -6,6 +6,7 @@
   "description": "AutoSpec — a multi-agent pipeline (Claude Agent SDK) that turns a plain-English brief into a Kiro-format spec, working code, and a passing test suite, end to end.",
   "scripts": {
     "autospec": "tsx src/index.ts",
+    "web": "node web/server.mjs",
     "smoke": "tsx src/smoke.ts",
     "typecheck": "tsc --noEmit"
   },

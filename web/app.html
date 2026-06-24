@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AutoSpec — interactive runner</title>
+<style>
+  :root { --bg:#0b0f17; --card:#131a26; --line:#243044; --ink:#e6edf6; --dim:#9fb0c6; --acc:#4cc4ff; --ok:#37d39b; --warn:#ffcc66; --bad:#ff6b6b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 ui-sans-serif,system-ui,Segoe UI,Roboto,Arial; background:var(--bg); color:var(--ink); }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); display:flex; align-items:baseline; gap:14px; }
+  header h1 { font-size:20px; margin:0; }
+  header .sub { color:var(--dim); font-size:13px; }
+  .grid { display:grid; grid-template-columns:380px 1fr; gap:0; height:calc(100vh - 59px); }
+  .panel { padding:20px 24px; overflow:auto; }
+  .left { border-right:1px solid var(--line); }
+  label { display:block; font-size:12px; color:var(--dim); margin:14px 0 5px; text-transform:uppercase; letter-spacing:.04em; }
+  input[type=text], textarea, select { width:100%; background:#0a0e15; border:1px solid var(--line); border-radius:9px; color:var(--ink); padding:9px 11px; font:inherit; }
+  textarea { resize:vertical; }
+  .row { display:flex; gap:10px; }
+  .row > * { flex:1; }
+  .stacks { display:flex; gap:8px; }
+  .stacks button { flex:1; background:#0a0e15; border:1px solid var(--line); color:var(--dim); border-radius:9px; padding:9px; cursor:pointer; }
+  .stacks button.on { border-color:var(--acc); color:var(--acc); background:#0e1a24; }
+  .run { width:100%; margin-top:18px; background:var(--acc); color:#062436; border:0; border-radius:10px; padding:12px; font-size:15px; font-weight:700; cursor:pointer; }
+  .run:disabled { opacity:.5; cursor:default; }
+  .samples { display:flex; gap:8px; margin-top:10px; }
+  .samples button { flex:1; background:transparent; border:1px dashed var(--line); color:var(--dim); border-radius:8px; padding:7px; cursor:pointer; font-size:12px; }
+  .hint { color:var(--dim); font-size:12px; margin-top:10px; }
+  #log { background:#080b11; border:1px solid var(--line); border-radius:10px; padding:12px 14px; font-family:ui-monospace,Consolas,monospace; font-size:12.5px; white-space:pre-wrap; word-break:break-word; min-height:160px; max-height:42vh; overflow:auto; }
+  #log .stage { color:var(--acc); font-weight:700; }
+  #log .ok { color:var(--ok); }
+  #log .warn { color:var(--warn); }
+  .summary { display:none; margin-top:18px; }
+  .badges { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px; }
+  .badge { border:1px solid var(--line); border-radius:8px; padding:6px 10px; font-size:13px; }
+  .badge b { color:var(--ink); }
+  .PASSED { background:#0f2a20; border-color:#1f6b4e; color:var(--ok); font-weight:700; }
+  .FAILED { background:#2a2410; border-color:#6b5a1f; color:var(--warn); font-weight:700; }
+  .ERROR { background:#2a1212; border-color:#6b1f1f; color:var(--bad); font-weight:700; }
+  h3 { margin:18px 0 8px; font-size:15px; color:var(--acc); }
+  pre.block { background:#080b11; border:1px solid var(--line); border-radius:10px; padding:12px 14px; overflow:auto; font-size:12.5px; font-family:ui-monospace,Consolas,monospace; }
+  details { background:var(--card); border:1px solid var(--line); border-radius:9px; margin:7px 0; }
+  details summary { cursor:pointer; padding:9px 12px; font-family:ui-monospace,Consolas,monospace; font-size:13px; color:var(--acc); }
+  details pre { margin:0; padding:0 14px 12px; overflow:auto; font-size:12.5px; }
+  .empty { color:var(--dim); margin-top:30px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AutoSpec 🛠️🤖</h1>
+  <span class="sub">brief → spec → code → tests, autonomously · Claude Agent SDK</span>
+</header>
+
+<div class="grid">
+  <!-- LEFT: input -->
+  <div class="panel left">
+    <label>Feature name</label>
+    <input type="text" id="feature" placeholder="url-shortener" />
+
+    <label>Product brief (2–3 sentences)</label>
+    <textarea id="brief" rows="5" placeholder="Describe what you want in plain English…"></textarea>
+
+    <label>Acceptance hints (one per line)</label>
+    <textarea id="hints" rows="4" placeholder="short codes are 6 chars&#10;unknown code returns not-found"></textarea>
+
+    <div class="row">
+      <div>
+        <label>Stack</label>
+        <div class="stacks" id="stacks">
+          <button data-stack="node" class="on">Node</button>
+          <button data-stack="python">Python</button>
+        </div>
+      </div>
+      <div>
+        <label>Coverage ≥ (%)</label>
+        <input type="text" id="coverage" value="80" />
+      </div>
+    </div>
+
+    <button class="run" id="run">▶ Run AutoSpec</button>
+    <div class="samples">
+      <button data-sample="node">Load URL-shortener sample</button>
+      <button data-sample="python">Load expense-splitter sample</button>
+    </div>
+    <p class="hint">Each run invokes the real multi-agent pipeline (Spec, Build, Test, Review) and costs a few $ of model usage on your Claude login. Takes ~3–5 min.</p>
+  </div>
+
+  <!-- RIGHT: live + results -->
+  <div class="panel right">
+    <h3>Live pipeline log</h3>
+    <div id="log"><span class="empty">Submit a brief on the left to watch the pipeline run…</span></div>
+
+    <div class="summary" id="summary"></div>
+  </div>
+</div>
+
+<script>
+const SAMPLES = {
+  node: {
+    feature: "url-shortener",
+    brief: "Build a URL shortener service. A user submits a long URL and gets back a short code; visiting the short code resolves back to the original URL. Invalid URLs are rejected and unknown codes return a not-found result.",
+    hints: ["short codes are 6 characters, alphanumeric","submitting the same long URL returns the same short code (idempotent)","a string that is not a valid http(s) URL is rejected with a clear error","resolving a code that was never created returns a not-found result"],
+    stack: "node", coverage: 80,
+  },
+  python: {
+    feature: "expense-splitter",
+    brief: "Build a shared-expense splitter for a group trip. People log expenses they each paid into a shared pool; the system computes each person's balance and the minimal set of transfers that settles everyone up so each person bears an equal share.",
+    hints: ["each expense has a payer and a positive amount in cents","each person's balance is what they paid minus their equal share of the total","the settlement is a list of (from, to, amount) transfers that drives every balance to zero","the number of transfers should be minimised and amounts must reconcile exactly to the cent"],
+    stack: "python", coverage: 80,
+  },
+};
+
+let stack = "node";
+const $ = (id) => document.getElementById(id);
+const logEl = $("log"), summaryEl = $("summary"), runBtn = $("run");
+
+document.querySelectorAll("#stacks button").forEach((b) => b.onclick = () => {
+  stack = b.dataset.stack;
+  document.querySelectorAll("#stacks button").forEach((x) => x.classList.toggle("on", x === b));
+});
+document.querySelectorAll(".samples button").forEach((b) => b.onclick = () => {
+  const s = SAMPLES[b.dataset.sample];
+  $("feature").value = s.feature; $("brief").value = s.brief; $("hints").value = s.hints.join("\n");
+  $("coverage").value = s.coverage; stack = s.stack;
+  document.querySelectorAll("#stacks button").forEach((x) => x.classList.toggle("on", x.dataset.stack === s.stack));
+});
+
+function logLine(line) {
+  const div = document.createElement("div");
+  if (/STAGE \d/.test(line)) div.className = "stage";
+  else if (/✓|PASSED|Quality bar met/.test(line)) div.className = "ok";
+  else if (/▲|not met|warn/i.test(line)) div.className = "warn";
+  div.textContent = line;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function esc(s){ return String(s).replace(/[&<>]/g, (c)=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+
+function renderDone(artifacts) {
+  const s = artifacts.summary;
+  if (!s) { summaryEl.style.display="block"; summaryEl.innerHTML = "<h3>Run finished</h3><p class='empty'>No manifest found.</p>"; return; }
+  const t = s.test || {}, r = s.review || {};
+  let html = `<h3>Result</h3><div class="badges">
+    <span class="badge ${s.outcome.toUpperCase()}">${s.outcome.toUpperCase()}</span>
+    <span class="badge">Tests <b>${t.passed ?? "?"}/${t.total ?? "?"}</b> passed, ${t.failed ?? "?"} failed</span>
+    <span class="badge">Coverage <b>${t.coveragePct ?? "?"}%</b> (bar ${s.coverageThreshold}%)</span>
+    <span class="badge">Alignment <b>${r.metCount ?? "?"}/${r.totalCount ?? "?"}</b> (${r.verdict ?? "?"})</span>
+    <span class="badge">Repairs <b>${s.repairIterations}</b></span>
+    <span class="badge">${s.durationSec}s · $${(s.totalCostUsd||0).toFixed(2)}</span>
+  </div>`;
+
+  if (artifacts.requirements) {
+    html += `<h3>Generated spec — requirements.md (EARS)</h3><pre class="block">${esc(artifacts.requirements)}</pre>`;
+  }
+  if (t.command) {
+    html += `<h3>Test command</h3><pre class="block">${esc(t.command)}</pre>`;
+  }
+  if (artifacts.files && artifacts.files.length) {
+    html += `<h3>Generated code & tests (${artifacts.files.length} files)</h3>`;
+    for (const f of artifacts.files) {
+      html += `<details><summary>${esc(f.path)}</summary><pre>${esc(f.content)}</pre></details>`;
+    }
+  }
+  summaryEl.innerHTML = html;
+  summaryEl.style.display = "block";
+}
+
+async function run() {
+  const payload = {
+    feature: $("feature").value, brief: $("brief").value,
+    acceptanceHints: $("hints").value, stack, coverageThreshold: $("coverage").value,
+  };
+  if (!payload.brief.trim()) { alert("Enter a product brief first."); return; }
+  runBtn.disabled = true; runBtn.textContent = "● running…";
+  logEl.innerHTML = ""; summaryEl.style.display = "none"; summaryEl.innerHTML = "";
+
+  try {
+    const resp = await fetch("/api/run", { method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+    if (!resp.ok) { const e = await resp.json().catch(()=>({})); throw new Error(e.error || resp.statusText); }
+    const reader = resp.body.getReader();
+    const dec = new TextDecoder();
+    let buf = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream:true });
+      let i;
+      while ((i = buf.indexOf("\n\n")) >= 0) {
+        const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (!chunk.startsWith("data: ")) continue;
+        const obj = JSON.parse(chunk.slice(6));
+        if (obj.type === "log") logLine(obj.line);
+        else if (obj.type === "done") renderDone(obj.artifacts || {});
+      }
+    }
+  } catch (err) {
+    logLine("✗ error: " + (err.message || err));
+  } finally {
+    runBtn.disabled = false; runBtn.textContent = "▶ Run AutoSpec";
+  }
+}
+runBtn.onclick = run;
+</script>
+</body>
+</html>

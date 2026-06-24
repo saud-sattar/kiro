@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(gh auth status 2>&1)",
+      "PowerShell(gh repo list --limit 30 2>&1)",
+      "PowerShell(git remote add origin https://github.com/saud-sattar/kiro.git)",
+      "PowerShell(git fetch origin 2>&1)",
+      "PowerShell(git ls-tree --name-only origin/rls)",
+      "PowerShell(Write-Output \"=== Local web/ contents ===\"; Get-ChildItem web -Force | Select-Object Mode,Name; Write-Output \"`n=== web/package.json name \\(if any\\) ===\"; if \\(Test-Path web/package.json\\) { \\(Get-Content web/package.json -Raw | ConvertFrom-Json\\).name })",
+      "PowerShell(git add -A)",
+      "PowerShell(git commit -m \"Add web/ assets and package.json updates\")"
+    ]
+  }
+}
