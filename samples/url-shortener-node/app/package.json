@@ -1,0 +1,9 @@
+{
+  "name": "url-shortener",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A small, self-contained in-memory URL shortener library.",
+  "scripts": {
+    "test": "node --test --experimental-test-coverage"
+  }
+}

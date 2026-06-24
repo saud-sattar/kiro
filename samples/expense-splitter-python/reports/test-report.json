@@ -1,0 +1,9 @@
+{
+  "command": "uv run --with pytest --with pytest-cov pytest --cov=expense --cov=balances --cov=settlement --cov=splitter --cov-report=term-missing -q test_expense_splitter.py",
+  "total": 82,
+  "passed": 82,
+  "failed": 0,
+  "coveragePct": 100,
+  "failures": [],
+  "summary": "All 82 tests pass with 100% line coverage across expense.py, balances.py, settlement.py, and splitter.py. Every acceptance criterion (1.1–4.3) is covered, including happy paths, zero/negative/float/bool amount rejection, unknown/empty payer rejection, remainder-cent distribution, zero-balance edge cases, empty-group errors, transfer direction/positivity/minimality, and exact-to-the-cent reconciliation after applying all transfers."
+}

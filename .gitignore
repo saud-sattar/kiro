@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# per-run artifacts (a curated sample is copied into samples/ for the deliverable)
+runs/
+
+# secrets — never commit; SDK uses Claude Code login, ANTHROPIC_API_KEY only as fallback
+.env
+.env.*
+
+# python tooling caches (can appear inside generated/sample apps)
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+.ruff_cache/
+
+# misc
+*.log
+.DS_Store
+Thumbs.db

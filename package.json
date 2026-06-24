@@ -1,0 +1,25 @@
+{
+  "name": "autospec",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AutoSpec — a multi-agent pipeline (Claude Agent SDK) that turns a plain-English brief into a Kiro-format spec, working code, and a passing test suite, end to end.",
+  "scripts": {
+    "autospec": "tsx src/index.ts",
+    "smoke": "tsx src/smoke.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.187",
+    "picocolors": "^1.1.1",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.0.0",
+    "tsx": "^4.22.4",
+    "typescript": "^6.0.3"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "command": "node --test --experimental-test-coverage",
+  "total": 59,
+  "passed": 59,
+  "failed": 0,
+  "coveragePct": 100,
+  "failures": [],
+  "summary": "All 59 tests passed across 12 describe suites, covering every acceptance criterion (1.1–5.2) including happy paths, idempotency, collision resolution, validation of bad input types/schemes/syntax, and not-found resolution. Line, branch, and function coverage is 100% across all four source files (codec.js, errors.js, url-shortener.js, validator.js)."
+}

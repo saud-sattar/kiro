@@ -1,0 +1,144 @@
+{
+  "feature": "expense-splitter",
+  "stack": "python",
+  "brief": "Build a shared-expense splitter for a group trip. People log expenses they each paid into a shared pool; the system computes each person's balance and the minimal set of transfers that settles everyone up so each person bears an equal share.",
+  "coverageThreshold": 80,
+  "startedAt": "2026-06-24T02:16:58.471Z",
+  "finishedAt": "2026-06-24T02:22:17.805Z",
+  "durationSec": 319,
+  "outcome": "passed",
+  "repairIterations": 0,
+  "testReport": {
+    "command": "uv run --with pytest --with pytest-cov pytest --cov=expense --cov=balances --cov=settlement --cov=splitter --cov-report=term-missing -q test_expense_splitter.py",
+    "total": 82,
+    "passed": 82,
+    "failed": 0,
+    "coveragePct": 100,
+    "failures": [],
+    "summary": "All 82 tests pass with 100% line coverage across expense.py, balances.py, settlement.py, and splitter.py. Every acceptance criterion (1.1–4.3) is covered, including happy paths, zero/negative/float/bool amount rejection, unknown/empty payer rejection, remainder-cent distribution, zero-balance edge cases, empty-group errors, transfer direction/positivity/minimality, and exact-to-the-cent reconciliation after applying all transfers."
+  },
+  "reviewReport": {
+    "verdict": "aligned",
+    "metCount": 13,
+    "totalCount": 14,
+    "items": [
+      {
+        "criterionId": "1.1",
+        "ears": "[event] WHEN an expense is logged with a known payer and a positive integer amount in cents THE SYSTEM SHALL accept it into the shared pool.",
+        "status": "met",
+        "evidence": "expense.py make_expense() returns the record after validation; validate_expenses() accepts known payers; tests TestMakeExpenseHappyPath / TestValidateExpensesHappyPath"
+      },
+      {
+        "criterionId": "1.2",
+        "ears": "[unwanted] IF an expense amount is zero, negative, or not an integer number of cents THEN reject with a validation error.",
+        "status": "met",
+        "evidence": "expense.py make_expense() _is_real_int rejects bool/float and amount_cents<=0; tests TestMakeExpenseInvalidAmount (zero/negative/float/bool/string/None)"
+      },
+      {
+        "criterionId": "1.3",
+        "ears": "[unwanted] IF an expense references a payer who is not a member THEN reject with a validation error.",
+        "status": "met",
+        "evidence": "expense.py validate_expenses() raises 'unknown payer' when payer not in members; tests TestValidateExpensesUnknownPayer.test_unknown_payer_raises"
+      },
+      {
+        "criterionId": "1.4",
+        "ears": "[unwanted] IF a payer name is empty or not a string THEN reject with a validation error.",
+        "status": "met",
+        "evidence": "expense.py make_expense() rejects non-str/empty payer; tests TestMakeExpenseInvalidPayer (empty/None/int/list/bool)"
+      },
+      {
+        "criterionId": "2.1",
+        "ears": "[ubiquitous] compute each person's balance as total paid minus an equal share of the grand total.",
+        "status": "met",
+        "evidence": "balances.py compute_balances() returns paid[person]-shares[i]; tests TestComputeBalancesBasic.test_two_person_one_payer"
+      },
+      {
+        "criterionId": "2.2",
+        "ears": "[event] WHEN the grand total does not divide evenly distribute remainder cents deterministically so balances sum to exactly zero.",
+        "status": "met",
+        "evidence": "balances.py equal_share() adds remainder to first r shares in stable order; tests TestEqualShare + TestComputeBalancesRemainder (sum==0, deterministic)"
+      },
+      {
+        "criterionId": "2.3",
+        "ears": "[event] WHEN no expenses have been logged report a zero balance for every person.",
+        "status": "met",
+        "evidence": "balances.py compute_balances([]) yields zero shares; tests TestComputeBalancesNoExpenses.test_all_zero_when_empty"
+      },
+      {
+        "criterionId": "2.4",
+        "ears": "[unwanted] IF the group has no members THEN reject the balance computation with a validation error.",
+        "status": "met",
+        "evidence": "balances.py compute_balances() raises ValueError when len(people)==0; tests TestComputeBalancesEmptyGroup.test_empty_people_raises"
+      },
+      {
+        "criterionId": "3.1",
+        "ears": "[ubiquitous] produce a list of (from, to, amount) transfers that drives every balance to zero.",
+        "status": "met",
+        "evidence": "settlement.py settle() returns (debtor,creditor,amount) tuples; tests TestSettleProducesTransfers.test_applying_transfers_zeroes_balances"
+      },
+      {
+        "criterionId": "3.2",
+        "ears": "[state] WHILE every balance is already zero return an empty list of transfers.",
+        "status": "met",
+        "evidence": "settlement.py settle() loop produces no creditors/debtors when all zero; tests TestSettleAllZero.test_all_zero_returns_empty / test_empty_dict_returns_empty"
+      },
+      {
+        "criterionId": "3.3",
+        "ears": "[ubiquitous] ensure every transfer amount is a positive integer number of cents flowing from a debtor to a creditor.",
+        "status": "met",
+        "evidence": "settlement.py settle() amount=min(positive remaining) appended as (debtor,creditor,amount); tests TestSettleTransferProperties (positive, int, from_is_debtor, to_is_creditor)"
+      },
+      {
+        "criterionId": "4.1",
+        "ears": "[ubiquitous] minimise the number of transfers needed to settle the group.",
+        "status": "partial",
+        "evidence": "settlement.py settle() uses greedy largest-debtor/largest-creditor heuristic — reduces but does not guarantee the true minimum (NP-hard, misses subset-sum cancellations); tests TestMinimiseTransfers only assert upper bounds (len<=2), never optimality"
+      },
+      {
+        "criterionId": "4.2",
+        "ears": "[ubiquitous] ensure the sum of transfer amounts reconciles exactly, to the cent, with the total amount owed.",
+        "status": "met",
+        "evidence": "settlement.py settle() conserves cents via min() matching; tests TestTransferSumReconciles.test_simple_reconciliation / test_reconciliation_with_remainder (sum==total_credit)"
+      },
+      {
+        "criterionId": "4.3",
+        "ears": "[event] WHEN all computed transfers are applied to the balances leave every person at a zero balance.",
+        "status": "met",
+        "evidence": "settlement.py settle() drains creditors/debtors to zero; tests TestTransfersZeroEveryBalance.test_full_pipeline_zeroes / test_remainder_pipeline_zeroes"
+      }
+    ],
+    "notes": "Clean, well-factored implementation across expense.py (validation), balances.py (balance + deterministic remainder distribution), settlement.py (transfer generation) and splitter.py (facade). 13 of 14 criteria are fully implemented and exercised by direct tests in test_expense_splitter.py. Money is handled in integer cents throughout, guaranteeing exact reconciliation, and bool/float edge cases are explicitly rejected. The single gap is 4.1: 'minimise the number of transfers' is implemented as a greedy largest-debtor/largest-creditor heuristic. Greedy lowers transfer count in common cases but is not guaranteed optimal for the general (NP-hard) minimum-cash-flow problem, and the tests only assert upper-bound counts (e.g. len<=2) rather than verifying minimality against an optimal solver — so it is classified partial rather than met. Overall the system meets nearly all criteria; verdict aligned."
+  },
+  "costs": [
+    {
+      "stage": "spec",
+      "costUsd": 0.140232,
+      "numTurns": 2
+    },
+    {
+      "stage": "build",
+      "costUsd": 0.306342,
+      "numTurns": 6
+    },
+    {
+      "stage": "test",
+      "costUsd": 0.3733843,
+      "numTurns": 14
+    },
+    {
+      "stage": "review",
+      "costUsd": 0.31278649999999997,
+      "numTurns": 8
+    }
+  ],
+  "totalCostUsd": 1.1327448,
+  "runDir": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter",
+  "paths": {
+    "spec": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter\\spec\\spec.json",
+    "kiro": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter\\spec\\.kiro\\specs\\expense-splitter",
+    "app": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter\\app",
+    "testReport": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter\\reports\\test-report.json",
+    "alignmentReport": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter\\reports\\alignment-report.json",
+    "manifest": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-16-58-expense-splitter\\reports\\run-manifest.json"
+  }
+}

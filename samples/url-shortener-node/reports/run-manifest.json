@@ -1,0 +1,126 @@
+{
+  "feature": "url-shortener",
+  "stack": "node",
+  "brief": "Build a URL shortener service. A user submits a long URL and gets back a short code; visiting the short code resolves back to the original URL. Invalid URLs are rejected and unknown codes return a not-found result.",
+  "coverageThreshold": 80,
+  "startedAt": "2026-06-24T02:10:21.416Z",
+  "finishedAt": "2026-06-24T02:14:50.383Z",
+  "durationSec": 269,
+  "outcome": "passed",
+  "repairIterations": 0,
+  "testReport": {
+    "command": "node --test --experimental-test-coverage",
+    "total": 59,
+    "passed": 59,
+    "failed": 0,
+    "coveragePct": 100,
+    "failures": [],
+    "summary": "All 59 tests passed across 12 describe suites, covering every acceptance criterion (1.1–5.2) including happy paths, idempotency, collision resolution, validation of bad input types/schemes/syntax, and not-found resolution. Line, branch, and function coverage is 100% across all four source files (codec.js, errors.js, url-shortener.js, validator.js)."
+  },
+  "reviewReport": {
+    "verdict": "aligned",
+    "metCount": 11,
+    "totalCount": 11,
+    "items": [
+      {
+        "criterionId": "1.1",
+        "ears": "WHEN a user submits a valid http or https URL THE SYSTEM SHALL return a short code",
+        "status": "met",
+        "evidence": "src/url-shortener.js UrlShortener.shorten() validates then returns encode() code; test 'http URL yields a code' / 'https URL yields a code'"
+      },
+      {
+        "criterionId": "1.2",
+        "ears": "THE SYSTEM SHALL produce short codes exactly 6 chars, [A-Za-z0-9]",
+        "status": "met",
+        "evidence": "src/codec.js encode() loops CODE_LENGTH=6 over 62-char ALPHABET; test '1.2 – short codes are exactly 6 alphanumeric characters' asserts /^[A-Za-z0-9]{6}$/"
+      },
+      {
+        "criterionId": "1.3",
+        "ears": "WHEN two distinct URLs map to same code THE SYSTEM SHALL assign a distinct code",
+        "status": "met",
+        "evidence": "src/url-shortener.js shorten() while(_codeToUrl.has(code)) re-encodes with incremented attempt; test 'forced collision: shorten URL whose code is already taken by a different URL'"
+      },
+      {
+        "criterionId": "2.1",
+        "ears": "WHEN an already-shortened URL is submitted THE SYSTEM SHALL return the same code",
+        "status": "met",
+        "evidence": "src/url-shortener.js shorten() returns _urlToCode.get(normalized) if present; test 'submitting the same URL twice returns the same code'"
+      },
+      {
+        "criterionId": "2.2",
+        "ears": "WHILE a URL is stored THE SYSTEM SHALL not allocate a new code for repeats",
+        "status": "met",
+        "evidence": "src/url-shortener.js idempotency short-circuit before allocation; test 'no new entry is created for a repeated URL' asserts size() stays 1"
+      },
+      {
+        "criterionId": "3.1",
+        "ears": "IF value is not a syntactically valid http(s) URL THEN reject with validation error + clear message",
+        "status": "met",
+        "evidence": "src/validator.js validateUrl() try/catch new URL() throws ValidationError with message; test '3.1 – syntactically invalid URLs are rejected with ValidationError'"
+      },
+      {
+        "criterionId": "3.2",
+        "ears": "IF scheme other than http/https THEN reject with validation error",
+        "status": "met",
+        "evidence": "src/validator.js ALLOWED_PROTOCOLS check throws ValidationError; test '3.2 – non-http(s) schemes are rejected' covers ftp/ws/file/data/mailto/javascript"
+      },
+      {
+        "criterionId": "3.3",
+        "ears": "IF value empty/null/undefined/non-string THEN reject with validation error",
+        "status": "met",
+        "evidence": "src/validator.js typeof !== 'string' and trimmed.length===0 throw ValidationError; test '3.3 – empty / null / undefined / non-string inputs are rejected'"
+      },
+      {
+        "criterionId": "4.1",
+        "ears": "WHEN resolving a previously issued code THE SYSTEM SHALL return the original URL",
+        "status": "met",
+        "evidence": "src/url-shortener.js resolve() returns {found:true,url} from _codeToUrl; test 'resolve a just-shortened URL'"
+      },
+      {
+        "criterionId": "5.1",
+        "ears": "IF resolving a never-created code THEN return not-found rather than a URL",
+        "status": "met",
+        "evidence": "src/url-shortener.js resolve() returns {found:false,url:null} on map miss; test 'returns { found: false, url: null } for a code never issued'"
+      },
+      {
+        "criterionId": "5.2",
+        "ears": "IF resolving empty/null/undefined/non-string THEN return not-found",
+        "status": "met",
+        "evidence": "src/url-shortener.js resolve() guards typeof code!=='string'||length===0; test '5.2 – resolving empty / null / undefined / non-string returns not-found'"
+      }
+    ],
+    "notes": "All 11 acceptance criteria are implemented and exercised by tests. The implementation is a clean, deterministic in-memory shortener: validator.js handles all input rejection paths (type, emptiness, syntax, scheme), codec.js produces deterministic 6-char base-62 codes via FNV-1a, and url-shortener.js layers idempotency (_urlToCode) and collision probing (_codeToUrl + attempt counter) on top. Resolution is total (never throws) and correctly returns not-found for unknown codes and malformed input.\n\nMinor observations (not gaps against the criteria): (a) Resolved/returned URLs are the WHATWG-normalized href, not the verbatim original input — the tests explicitly accept this and assert against new URL(url).href, so it is consistent and intentional. (b) The codec's two hash streams share the FNV_PRIME multiplier and i<5 uses h1 while only the 6th char uses h2, limiting effective entropy; collision handling nonetheless guarantees distinctness, and the 100-distinct-URL test passes, so correctness holds even if theoretical collision frequency is higher than ideal. (c) 1.3's first test ('two URLs that would collide on attempt 0') is mislabeled — those two URLs don't actually collide — but the separate forced-collision test genuinely exercises the probing path, so the criterion remains covered."
+  },
+  "costs": [
+    {
+      "stage": "spec",
+      "costUsd": 0.308449,
+      "numTurns": 2
+    },
+    {
+      "stage": "build",
+      "costUsd": 0.63269,
+      "numTurns": 13
+    },
+    {
+      "stage": "test",
+      "costUsd": 0.31899500000000003,
+      "numTurns": 17
+    },
+    {
+      "stage": "review",
+      "costUsd": 0.403395,
+      "numTurns": 13
+    }
+  ],
+  "totalCostUsd": 1.6635289999999998,
+  "runDir": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener",
+  "paths": {
+    "spec": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener\\spec\\spec.json",
+    "kiro": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener\\spec\\.kiro\\specs\\url-shortener",
+    "app": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener\\app",
+    "testReport": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener\\reports\\test-report.json",
+    "alignmentReport": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener\\reports\\alignment-report.json",
+    "manifest": "C:\\Users\\kevin\\Documents\\autospec\\runs\\2026-06-24T02-10-21-url-shortener\\reports\\run-manifest.json"
+  }
+}

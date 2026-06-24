@@ -1,0 +1,12 @@
+{
+  "feature": "url-shortener",
+  "brief": "Build a URL shortener service. A user submits a long URL and gets back a short code; visiting the short code resolves back to the original URL. Invalid URLs are rejected and unknown codes return a not-found result.",
+  "acceptanceHints": [
+    "short codes are 6 characters, alphanumeric",
+    "submitting the same long URL returns the same short code (idempotent)",
+    "a string that is not a valid http(s) URL is rejected with a clear error",
+    "resolving a code that was never created returns a not-found result"
+  ],
+  "stack": "node",
+  "coverageThreshold": 80
+}

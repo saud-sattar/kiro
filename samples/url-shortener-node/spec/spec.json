@@ -1,0 +1,252 @@
+{
+  "feature": "url-shortener",
+  "summary": "A small, self-contained URL shortener library implemented as a single in-memory Node.js (ESM) service. It exposes two core operations: `shorten(url)`, which validates a long http(s) URL and returns a deterministic 6-character alphanumeric short code (idempotent for repeat submissions), and `resolve(code)`, which returns the original URL for a known code or a clear not-found result otherwise. Invalid inputs are rejected with descriptive validation errors. The service has no network, database, or filesystem dependencies and is fully unit-testable with Node's built-in test runner.",
+  "stack": "node",
+  "requirements": [
+    {
+      "id": "1",
+      "title": "Shorten a valid URL",
+      "userStory": "As a user, I want to submit a long URL and receive a short code, so that I can share a compact link.",
+      "acceptanceCriteria": [
+        {
+          "id": "1.1",
+          "ears": "WHEN a user submits a valid http or https URL THE SYSTEM SHALL return a short code for that URL",
+          "pattern": "event"
+        },
+        {
+          "id": "1.2",
+          "ears": "THE SYSTEM SHALL produce short codes that are exactly 6 characters long and composed only of alphanumeric characters [A-Za-z0-9]",
+          "pattern": "ubiquitous"
+        },
+        {
+          "id": "1.3",
+          "ears": "WHEN two distinct URLs would map to the same short code THE SYSTEM SHALL deterministically assign a distinct 6-character alphanumeric code to the second URL so that no two different URLs share a code",
+          "pattern": "event"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Idempotent shortening",
+      "userStory": "As a user, I want submitting the same long URL to always return the same short code, so that links are stable and not duplicated.",
+      "acceptanceCriteria": [
+        {
+          "id": "2.1",
+          "ears": "WHEN a user submits a long URL that has already been shortened THE SYSTEM SHALL return the same short code that was originally issued for that URL",
+          "pattern": "event"
+        },
+        {
+          "id": "2.2",
+          "ears": "WHILE a URL remains stored THE SYSTEM SHALL not allocate a new code for repeat submissions of the identical URL",
+          "pattern": "state"
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Reject invalid input",
+      "userStory": "As a user, I want clear errors when I submit something that is not a valid http(s) URL, so that I understand why my request failed.",
+      "acceptanceCriteria": [
+        {
+          "id": "3.1",
+          "ears": "IF a submitted value is not a syntactically valid http(s) URL THEN THE SYSTEM SHALL reject it by throwing a validation error with a clear message",
+          "pattern": "unwanted"
+        },
+        {
+          "id": "3.2",
+          "ears": "IF a submitted value has a scheme other than http or https THEN THE SYSTEM SHALL reject it with a validation error",
+          "pattern": "unwanted"
+        },
+        {
+          "id": "3.3",
+          "ears": "IF a submitted value is empty, null, undefined, or not a string THEN THE SYSTEM SHALL reject it with a validation error",
+          "pattern": "unwanted"
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Resolve a known code",
+      "userStory": "As a user, I want visiting a short code to return the original URL, so that the short link works.",
+      "acceptanceCriteria": [
+        {
+          "id": "4.1",
+          "ears": "WHEN a user resolves a short code that was previously issued THE SYSTEM SHALL return the original URL associated with that code",
+          "pattern": "event"
+        }
+      ]
+    },
+    {
+      "id": "5",
+      "title": "Handle unknown codes",
+      "userStory": "As a user, I want a clear not-found result when I resolve a code that does not exist, so that I am not given a wrong or misleading URL.",
+      "acceptanceCriteria": [
+        {
+          "id": "5.1",
+          "ears": "IF a user resolves a short code that was never created THEN THE SYSTEM SHALL return a not-found result rather than a URL",
+          "pattern": "unwanted"
+        },
+        {
+          "id": "5.2",
+          "ears": "IF a user resolves a value that is empty, null, undefined, or not a string THEN THE SYSTEM SHALL return a not-found result",
+          "pattern": "unwanted"
+        }
+      ]
+    }
+  ],
+  "design": {
+    "architecture": "A single in-memory library exposed through a UrlShortener class composed of three pure helper modules. Public surface: `shorten(url)` and `resolve(code)`. `shorten` validates the URL (validator module), normalizes it, checks an existing url→code map for idempotency, and otherwise derives a deterministic 6-char alphanumeric code (codec module) with linear-probe collision resolution before storing both directions of the mapping in two in-memory Maps (store). `resolve` performs a lookup in the code→url Map, returning a structured not-found result when absent. No randomness, time, network, database, or filesystem is used; all state lives in instance-level Maps so each instance is isolated and tests are deterministic.",
+    "components": [
+      {
+        "name": "validator (src/validator.js)",
+        "responsibility": "Validate and normalize a candidate URL, ensuring it is a non-empty string parseable as an http(s) URL.",
+        "interface": "validateUrl(value: unknown): string  // returns normalized URL string; throws ValidationError on invalid input, non-string, or non-http(s) scheme"
+      },
+      {
+        "name": "codec (src/codec.js)",
+        "responsibility": "Deterministically derive a 6-character alphanumeric code from a string and provide collision-perturbation for repeated derivations.",
+        "interface": "encode(input: string, attempt: number = 0): string  // returns a 6-char [A-Za-z0-9] code; varying `attempt` yields a different deterministic code for collision resolution"
+      },
+      {
+        "name": "UrlShortener (src/url-shortener.js)",
+        "responsibility": "Orchestrate validation, idempotent code allocation with collision handling, storage, and resolution over in-memory state.",
+        "interface": "class UrlShortener { shorten(url: string): string; resolve(code: string): { found: boolean, url: string | null }; size(): number }"
+      },
+      {
+        "name": "errors (src/errors.js)",
+        "responsibility": "Define typed error(s) so callers and tests can distinguish validation failures from other errors.",
+        "interface": "class ValidationError extends Error { name = 'ValidationError' }"
+      }
+    ],
+    "dataModels": [
+      "urlToCode: Map<string, string> — normalized URL → issued short code (enables idempotency).",
+      "codeToUrl: Map<string, string> — short code → original normalized URL (enables resolution and collision detection).",
+      "ResolveResult: { found: boolean, url: string | null } — found=true with url set for known codes; found=false with url=null otherwise.",
+      "ShortCode: string of length 6 drawn from the alphabet [A-Za-z0-9] (62 symbols)."
+    ],
+    "errorHandling": [
+      "Invalid, empty, non-string, or non-http(s) input to shorten() throws ValidationError with a descriptive message (criteria 3.1, 3.2, 3.3).",
+      "resolve() never throws for lookup misses or malformed input; it returns { found: false, url: null } (criteria 5.1, 5.2).",
+      "Code collisions between distinct URLs are resolved by re-encoding with an incremented attempt counter until a free code is found, guaranteeing uniqueness (criterion 1.3).",
+      "Repeat submissions short-circuit via urlToCode before code generation, guaranteeing idempotency and no duplicate allocation (criteria 2.1, 2.2)."
+    ],
+    "testingStrategy": "Use Node's built-in test runner with coverage (`node --test --experimental-test-coverage`). Unit tests per module under test/: validator accepts http/https and rejects bad schemes, empty/non-string, and malformed URLs; codec returns deterministic 6-char alphanumeric codes and varies output by attempt; UrlShortener tests cover happy-path shorten+resolve round trip, idempotency (same URL → same code, size unchanged), code format (6 chars, alphanumeric), forced collision yielding distinct codes for distinct URLs, unknown-code not-found, and malformed resolve input not-found. All tests are deterministic with no mocks of time or randomness."
+  },
+  "tasks": [
+    {
+      "id": "1.1",
+      "title": "Scaffold project and module layout",
+      "details": [
+        "Create package.json with \"type\": \"module\" and a test script using `node --test --experimental-test-coverage`.",
+        "Create src/ and test/ directories per structure steering.",
+        "No external dependencies; Node standard library only."
+      ],
+      "requirements": []
+    },
+    {
+      "id": "1.2",
+      "title": "Implement ValidationError",
+      "details": [
+        "Add src/errors.js exporting a ValidationError class extending Error with name 'ValidationError'.",
+        "Include a short JSDoc describing its use."
+      ],
+      "requirements": [
+        "3.1",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": "1.3",
+      "title": "Implement URL validator",
+      "details": [
+        "Add src/validator.js with validateUrl(value) that rejects non-strings and empty strings.",
+        "Parse with the WHATWG URL constructor; accept only 'http:' and 'https:' protocols.",
+        "Throw ValidationError with a clear message on any invalid input; return the normalized URL string on success."
+      ],
+      "requirements": [
+        "1.1",
+        "3.1",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": "1.4",
+      "title": "Implement deterministic codec",
+      "details": [
+        "Add src/codec.js with encode(input, attempt=0) producing a 6-character code from the 62-symbol alphanumeric alphabet.",
+        "Use a deterministic string hash (e.g. FNV-1a style) seeded by input and attempt; map hash bits to alphabet indices.",
+        "Ensure no randomness or time dependence so output is reproducible."
+      ],
+      "requirements": [
+        "1.2",
+        "1.3"
+      ]
+    },
+    {
+      "id": "1.5",
+      "title": "Implement UrlShortener orchestration",
+      "details": [
+        "Add src/url-shortener.js with a UrlShortener class holding urlToCode and codeToUrl Maps.",
+        "shorten(url): validate via validateUrl; return existing code if URL already stored (idempotency); otherwise encode with incrementing attempt until an unused code is found, store both directions, and return the code.",
+        "resolve(code): return { found: true, url } for known codes, else { found: false, url: null }; treat non-string/empty input as not-found.",
+        "Expose size() for test assertions on idempotency."
+      ],
+      "requirements": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "2.1",
+        "2.2",
+        "4.1",
+        "5.1",
+        "5.2"
+      ]
+    },
+    {
+      "id": "1.6",
+      "title": "Write validator unit tests",
+      "details": [
+        "test/validator.test.js: accept valid http and https URLs; reject ftp/other schemes, empty string, null, undefined, non-strings, and malformed URLs with ValidationError."
+      ],
+      "requirements": [
+        "3.1",
+        "3.2",
+        "3.3"
+      ]
+    },
+    {
+      "id": "1.7",
+      "title": "Write codec unit tests",
+      "details": [
+        "test/codec.test.js: assert output length is exactly 6 and only [A-Za-z0-9]; assert determinism for equal (input, attempt); assert differing attempt yields a different code."
+      ],
+      "requirements": [
+        "1.2",
+        "1.3"
+      ]
+    },
+    {
+      "id": "1.8",
+      "title": "Write UrlShortener unit tests",
+      "details": [
+        "test/url-shortener.test.js: happy-path shorten then resolve returns original URL (1.1, 4.1).",
+        "Idempotency: same URL returns same code and size does not grow (2.1, 2.2).",
+        "Code format: returned code is 6 alphanumeric chars (1.2).",
+        "Collision: force two distinct URLs that initially encode to the same code and assert distinct final codes (1.3).",
+        "Not-found: resolving an unknown code and malformed input both return { found: false, url: null } (5.1, 5.2)."
+      ],
+      "requirements": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "2.1",
+        "2.2",
+        "4.1",
+        "5.1",
+        "5.2"
+      ]
+    }
+  ]
+}

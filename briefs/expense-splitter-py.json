@@ -1,0 +1,12 @@
+{
+  "feature": "expense-splitter",
+  "brief": "Build a shared-expense splitter for a group trip. People log expenses they each paid into a shared pool; the system computes each person's balance and the minimal set of transfers that settles everyone up so each person bears an equal share.",
+  "acceptanceHints": [
+    "each expense has a payer and a positive amount in cents",
+    "each person's balance is what they paid minus their equal share of the total",
+    "the settlement is a list of (from, to, amount) transfers that drives every balance to zero",
+    "the number of transfers should be minimised and amounts must reconcile exactly to the cent"
+  ],
+  "stack": "python",
+  "coverageThreshold": 80
+}

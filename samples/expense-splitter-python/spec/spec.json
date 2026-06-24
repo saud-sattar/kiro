@@ -1,0 +1,232 @@
+{
+  "feature": "expense-splitter",
+  "summary": "A small, self-contained Python library that splits shared group-trip expenses. Members log expenses (payer + positive integer cents) into a shared pool; the library computes each person's balance as what they paid minus an equal share of the total, then derives a minimal set of (from, to, amount) transfers that settles everyone to zero with amounts reconciling exactly to the cent. All money is integer cents, all state is in-memory, and every function is pure and unit-testable using only the Python standard library.",
+  "stack": "python",
+  "requirements": [
+    {
+      "id": "1",
+      "title": "Log validated expenses",
+      "userStory": "As a trip member, I want to log an expense with who paid and how much, so that the shared pool reflects exactly what was spent.",
+      "acceptanceCriteria": [
+        {
+          "id": "1.1",
+          "ears": "WHEN an expense is logged with a known payer and a positive integer amount in cents THE SYSTEM SHALL accept it into the shared pool.",
+          "pattern": "event"
+        },
+        {
+          "id": "1.2",
+          "ears": "IF an expense amount is zero, negative, or not an integer number of cents THEN THE SYSTEM SHALL reject the expense with a validation error.",
+          "pattern": "unwanted"
+        },
+        {
+          "id": "1.3",
+          "ears": "IF an expense references a payer who is not a member of the group THEN THE SYSTEM SHALL reject the expense with a validation error.",
+          "pattern": "unwanted"
+        },
+        {
+          "id": "1.4",
+          "ears": "IF a payer name is empty or not a string THEN THE SYSTEM SHALL reject the expense with a validation error.",
+          "pattern": "unwanted"
+        }
+      ]
+    },
+    {
+      "id": "2",
+      "title": "Compute per-person balances",
+      "userStory": "As a trip member, I want each person's balance computed as what they paid minus their equal share, so that I can see who is ahead and who is behind.",
+      "acceptanceCriteria": [
+        {
+          "id": "2.1",
+          "ears": "THE SYSTEM SHALL compute each person's balance as the total they paid minus an equal share of the grand total.",
+          "pattern": "ubiquitous"
+        },
+        {
+          "id": "2.2",
+          "ears": "WHEN the grand total does not divide evenly among the group THE SYSTEM SHALL distribute the remainder cents deterministically so that all balances sum to exactly zero.",
+          "pattern": "event"
+        },
+        {
+          "id": "2.3",
+          "ears": "WHEN no expenses have been logged THE SYSTEM SHALL report a zero balance for every person.",
+          "pattern": "event"
+        },
+        {
+          "id": "2.4",
+          "ears": "IF the group has no members THEN THE SYSTEM SHALL reject the balance computation with a validation error.",
+          "pattern": "unwanted"
+        }
+      ]
+    },
+    {
+      "id": "3",
+      "title": "Settle balances with transfers",
+      "userStory": "As a trip member, I want a concrete list of who pays whom, so that everyone can settle up and end at zero.",
+      "acceptanceCriteria": [
+        {
+          "id": "3.1",
+          "ears": "THE SYSTEM SHALL produce a list of (from, to, amount) transfers that drives every person's balance to zero.",
+          "pattern": "ubiquitous"
+        },
+        {
+          "id": "3.2",
+          "ears": "WHILE every person's balance is already zero THE SYSTEM SHALL return an empty list of transfers.",
+          "pattern": "state"
+        },
+        {
+          "id": "3.3",
+          "ears": "THE SYSTEM SHALL ensure every transfer amount is a positive integer number of cents flowing from a debtor to a creditor.",
+          "pattern": "ubiquitous"
+        }
+      ]
+    },
+    {
+      "id": "4",
+      "title": "Minimal, exactly reconciling settlement",
+      "userStory": "As a trip member, I want as few transfers as possible that add up exactly, so that settling is simple and no cent is lost.",
+      "acceptanceCriteria": [
+        {
+          "id": "4.1",
+          "ears": "THE SYSTEM SHALL minimise the number of transfers needed to settle the group.",
+          "pattern": "ubiquitous"
+        },
+        {
+          "id": "4.2",
+          "ears": "THE SYSTEM SHALL ensure the sum of transfer amounts reconciles exactly, to the cent, with the total amount owed.",
+          "pattern": "ubiquitous"
+        },
+        {
+          "id": "4.3",
+          "ears": "WHEN all computed transfers are applied to the balances THE SYSTEM SHALL leave every person at a zero balance.",
+          "pattern": "event"
+        }
+      ]
+    }
+  ],
+  "design": {
+    "architecture": "A single self-contained Python library (standard library only, in-memory state) exposing pure functions over plain data structures. Three cohesive modules: `expense.py` defines and validates the Expense record; `balances.py` computes per-person net balances from a list of expenses; `settlement.py` derives the minimal set of transfers that drives all balances to zero. A thin `splitter.py` facade composes the pipeline (validate → balance → settle). No I/O, no network, no persistence — callers pass in data and receive plain dicts/lists/tuples back. All money is handled as integer cents to avoid floating-point error and guarantee exact reconciliation.",
+    "components": [
+      {
+        "name": "expense",
+        "responsibility": "Define the Expense data model and validate that each logged expense has a known payer and a strictly positive integer amount in cents.",
+        "interface": "make_expense(payer: str, amount_cents: int) -> dict  # returns {'payer': str, 'amount_cents': int}; raises ValueError on invalid payer (empty/non-str) or non-positive/non-integer amount. validate_expenses(expenses: list[dict], people: list[str]) -> None  # raises ValueError if any expense references an unknown payer."
+      },
+      {
+        "name": "balances",
+        "responsibility": "Compute each person's balance as what they paid minus their equal share of the grand total, in integer cents, distributing any indivisible remainder cents deterministically so balances sum to zero.",
+        "interface": "compute_balances(expenses: list[dict], people: list[str]) -> dict[str, int]  # person -> net cents (positive = owed money, negative = owes money); sum of values == 0. equal_share(total_cents: int, n: int) -> list[int]  # splits total into n shares differing by at most 1 cent, summing exactly to total."
+      },
+      {
+        "name": "settlement",
+        "responsibility": "Given per-person balances, produce a minimal list of (from, to, amount_cents) transfers that zeroes every balance, with amounts reconciling exactly to the cent.",
+        "interface": "settle(balances: dict[str, int]) -> list[tuple[str, str, int]]  # greedy max-debtor/max-creditor matching minimising transfer count; returns [] when all balances are zero."
+      },
+      {
+        "name": "splitter",
+        "responsibility": "Public facade composing validation, balance computation and settlement into one call.",
+        "interface": "split(expenses: list[dict], people: list[str]) -> dict  # {'balances': dict[str,int], 'transfers': list[tuple[str,str,int]]}; raises ValueError on invalid input."
+      }
+    ],
+    "dataModels": [
+      "Expense: {'payer': str, 'amount_cents': int} where amount_cents is a positive integer number of cents.",
+      "Balances: dict[str, int] mapping each person to net cents (paid minus equal share); positive means the group owes them, negative means they owe the group; the mapping always sums to exactly 0.",
+      "Transfer: tuple (from_person: str, to_person: str, amount_cents: int) with amount_cents a positive integer; from_person owes, to_person is owed.",
+      "SplitResult: {'balances': Balances, 'transfers': list[Transfer]}."
+    ],
+    "errorHandling": [
+      "Reject non-positive or non-integer amounts with ValueError ('amount_cents must be a positive integer').",
+      "Reject empty or non-string payer names with ValueError.",
+      "Reject expenses whose payer is not in the people list with ValueError ('unknown payer').",
+      "Reject an empty people list with ValueError (cannot compute an equal share among zero people).",
+      "Distribute remainder cents deterministically (first k people by stable order absorb one extra cent) so balances reconcile exactly and behaviour is reproducible.",
+      "Empty expense list yields all-zero balances and an empty transfer list (no error)."
+    ],
+    "testingStrategy": "pytest run via `uv run --with pytest --with pytest-cov` with no global install. Unit tests per module: expense validation (valid, non-positive, float, non-int, unknown payer, empty name); balance computation (single/even split, indivisible remainder summing to zero, no-expense case, payer-only-pays case); settlement (already-settled returns [], two-person transfer, minimal-count on a multi-person scenario, amounts sum and reconcile exactly, every balance driven to zero); and end-to-end `split` tests asserting transfers applied to balances yield all zeros. Property-style checks: balances always sum to 0 and total settled equals total owed to the cent."
+  },
+  "tasks": [
+    {
+      "id": "1.1",
+      "title": "Implement Expense model and validation",
+      "details": [
+        "Create `expense.py` with `make_expense(payer, amount_cents)` returning a `{'payer', 'amount_cents'}` dict.",
+        "Raise ValueError for non-positive or non-integer amounts (reject bool and float).",
+        "Raise ValueError for empty or non-string payer names.",
+        "Add `validate_expenses(expenses, people)` raising ValueError when a payer is not in the people list."
+      ],
+      "requirements": [
+        "1.1",
+        "1.2",
+        "1.3",
+        "1.4"
+      ]
+    },
+    {
+      "id": "1.2",
+      "title": "Implement equal-share and balance computation",
+      "details": [
+        "Create `balances.py` with `equal_share(total_cents, n)` splitting a total into n shares that differ by at most one cent and sum exactly to the total.",
+        "Implement `compute_balances(expenses, people)` = sum paid by each person minus their equal share, returning integer cents.",
+        "Distribute remainder cents deterministically by stable people order so balances sum to exactly zero.",
+        "Raise ValueError when the people list is empty; return all-zero balances when there are no expenses."
+      ],
+      "requirements": [
+        "2.1",
+        "2.2",
+        "2.3",
+        "2.4"
+      ]
+    },
+    {
+      "id": "1.3",
+      "title": "Implement minimal settlement algorithm",
+      "details": [
+        "Create `settlement.py` with `settle(balances)` returning a list of (from, to, amount_cents) tuples.",
+        "Use greedy matching of the largest debtor against the largest creditor to minimise transfer count.",
+        "Return an empty list when all balances are zero; ensure every emitted amount is a positive integer.",
+        "Guarantee transfers reconcile exactly to the cent and drive all balances to zero."
+      ],
+      "requirements": [
+        "3.1",
+        "3.2",
+        "3.3",
+        "4.1",
+        "4.2",
+        "4.3"
+      ]
+    },
+    {
+      "id": "1.4",
+      "title": "Implement public splitter facade",
+      "details": [
+        "Create `splitter.py` with `split(expenses, people)` composing validation, balance computation, and settlement.",
+        "Return `{'balances': ..., 'transfers': ...}` and propagate ValueError on invalid input."
+      ],
+      "requirements": [
+        "1.1",
+        "2.1",
+        "3.1",
+        "4.1"
+      ]
+    },
+    {
+      "id": "1.5",
+      "title": "Write the pytest suite",
+      "details": [
+        "Add `test_expense.py`, `test_balances.py`, `test_settlement.py`, and `test_splitter.py`.",
+        "Cover happy paths, validation errors, indivisible remainders, already-settled case, and minimal-transfer scenarios.",
+        "Assert balances always sum to zero and that applying transfers zeroes every balance and reconciles to the cent.",
+        "Run via `uv run --with pytest --with pytest-cov` with no global install."
+      ],
+      "requirements": [
+        "1.2",
+        "1.3",
+        "1.4",
+        "2.2",
+        "2.3",
+        "2.4",
+        "3.2",
+        "4.2",
+        "4.3"
+      ]
+    }
+  ]
+}
