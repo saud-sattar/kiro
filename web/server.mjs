@@ -53,7 +53,13 @@ function latestRunDir() {
 }
 
 function readArtifacts(runDir) {
-  const out = { runDir, summary: null, requirements: "", files: [] };
+  const out = { runDir, summary: null, spec: null, requirements: "", files: [] };
+  try {
+    const specPath = join(runDir, "spec", "spec.json");
+    if (existsSync(specPath)) out.spec = JSON.parse(readFileSync(specPath, "utf8"));
+  } catch {
+    /* ignore */
+  }
   try {
     const m = JSON.parse(readFileSync(join(runDir, "reports", "run-manifest.json"), "utf8"));
     out.summary = {
@@ -110,6 +116,11 @@ function normalizeBrief(raw) {
 const server = createServer((req, res) => {
   if (req.method === "GET" && (req.url === "/" || req.url === "/index.html")) {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.end(readFileSync(join(__dirname, "studio.html"), "utf8"));
+    return;
+  }
+  if (req.method === "GET" && req.url === "/basic") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     res.end(readFileSync(join(__dirname, "app.html"), "utf8"));
     return;
   }
@@ -145,6 +156,7 @@ const server = createServer((req, res) => {
       });
 
       let runDir = null;
+      let finished = false;
       const child = spawn("npm", ["run", "autospec", "--", briefFile.replace(/\\/g, "/")], {
         cwd: REPO,
         shell: true,
@@ -163,18 +175,36 @@ const server = createServer((req, res) => {
       child.stdout.on("data", onData);
       child.stderr.on("data", onData);
 
+      // The pipeline can fail to spawn at all (e.g. npm missing). Surface it.
+      child.on("error", (err) => {
+        if (finished) return;
+        finished = true;
+        sse(res, { type: "log", line: `✗ could not start pipeline: ${err.message}` });
+        sse(res, { type: "done", code: -1, artifacts: { summary: null, requirements: "", files: [] } });
+        res.end();
+      });
+
       child.on("close", (code) => {
+        if (finished) return;
+        finished = true;
         const dir = runDir && existsSync(runDir) ? runDir : latestRunDir();
         const artifacts = dir ? readArtifacts(dir) : { summary: null, requirements: "", files: [] };
         sse(res, { type: "done", code, artifacts });
         res.end();
       });
 
-      req.on("close", () => {
-        try {
-          child.kill();
-        } catch {
-          /* already gone */
+      // Kill the pipeline ONLY when the browser actually disconnects mid-run.
+      // IMPORTANT: do not use req.on("close") — in modern Node the request stream
+      // emits "close" the moment the POST body is fully received, which would kill
+      // the child a few ms after it starts (the cause of the "no output" bug).
+      // The response stream's "close" fires when the SSE connection really ends.
+      res.on("close", () => {
+        if (!finished && !res.writableEnded) {
+          try {
+            child.kill();
+          } catch {
+            /* already gone */
+          }
         }
       });
     });
@@ -183,6 +213,17 @@ const server = createServer((req, res) => {
 
   res.writeHead(404, { "Content-Type": "text/plain" });
   res.end("not found");
+});
+
+server.on("error", (err) => {
+  if (err.code === "EADDRINUSE") {
+    console.error(
+      `Port ${PORT} is already in use — another AutoSpec server is probably running.\n` +
+        `Stop it, or start this one on a different port:  PORT=4174 npm run web`,
+    );
+    process.exit(1);
+  }
+  throw err;
 });
 
 server.listen(PORT, () => {
